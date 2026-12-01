@@ -1,7 +1,9 @@
-import { makeBots, createFight, step, TYPES, EDGE, TPS, MAX_TICKS, ARENA, RADIUS } from './sim.js';
+import { makeBots, createFight, step, TYPES, EDGE, TPS, MAX_TICKS, ARENA_W, ARENA_H, RADIUS } from './sim.js';
 
 const $ = s => document.querySelector(s);
 const money = c => '$' + (c / 100).toFixed(2);
+const color = b => `hsl(${b.hue} 65% 55%)`;
+const HP_DOTS = 12;
 
 // Player token: kept in the browser so a refresh keeps your balance.
 let token;
@@ -14,6 +16,7 @@ try { $('#name').value = localStorage.getItem('bfm-name') || ''; } catch {}
 $('#code').value = new URLSearchParams(location.search).get('room') || '';
 
 let state, bots, fight, countdownEnd = null, acc = 0, sparks = [], shake = 0;
+let side = 0, stake = 100; // selected bot and chip; stake 'all' = whole balance
 
 async function send(msg) {
   try {
@@ -54,7 +57,7 @@ function onState(s) {
   if (state && s.v < state.v) return; // older response arrived late
   if (!state) {
     $('#lobby').style.display = 'none';
-    $('#game').style.display = 'grid';
+    $('#game').style.display = 'block';
     history.replaceState(null, '', '?room=' + s.code);
   }
   const newMatch = !state || s.botSeed !== state.botSeed;
@@ -62,6 +65,8 @@ function onState(s) {
   countdownEnd = s.countdown == null ? null : performance.now() + s.countdown;
   if (newMatch) {
     bots = makeBots(s.botSeed);
+    // display only: keep the two bots' colors apart (hue isn't used by the sim)
+    if (Math.abs(((bots[0].hue - bots[1].hue + 540) % 360) - 180) < 60) bots[1].hue = (bots[1].hue + 180) % 360;
     fight = createFight(bots, s.botSeed); // idle preview pose, never stepped
     sparks = [];
   }
@@ -73,86 +78,97 @@ function onState(s) {
     while (fight.tick < skip && !fight.over) step(fight);
     acc = 0;
   }
-  renderPanel();
+  render();
 }
 
-function renderPanel() {
-  const s = state, me = s.players.find(p => p.id === s.you), betting = s.phase === 'betting';
-  const isHost = s.you === s.host, staked = me.bet || me.pick || me.watching;
-  $('#roomCode').textContent = s.code;
-  $('#balance').textContent = money(me.cents);
+const me = () => state.players.find(p => p.id === state.you);
+const stakeCents = () => Math.min(stake === 'all' ? me().cents : stake, me().cents);
 
-  const box = $('#bots');
-  box.replaceChildren(...bots.map((b, i) => {
-    const el = document.createElement('div');
-    el.className = 'bot';
-    el.style.borderColor = `hsl(${b.hue} 70% 50%)`;
+function render() {
+  const s = state, p = me(), betting = s.phase === 'betting';
+  const staked = p.bet || p.pick || p.watching, broke = p.cents === 0 && !p.bet;
+  const total = s.pools[0] + s.pools[1];
+  if (p.bet) side = p.bet.side;
+  if (p.pick) side = p.pick.side;
+
+  $('#roomCode').textContent = s.code;
+  bots.forEach((b, i) => { $('#name' + i).textContent = b.name.toUpperCase(); });
+
+  bots.forEach((b, i) => {
+    const tile = $('#tile' + i), mine = (p.bet || p.pick)?.side === i;
+    const bettors = s.players.filter(x => x.bet?.side === i).length;
+    // payout per $1: your own stake joins the pool before you bet
+    const add = staked ? 0 : stakeCents();
+    const pool = s.pools[i] + add, mult = pool ? (total + add) / pool : 0;
     const good = Object.keys(EDGE[b.type]).map(t => TYPES[t].label.toLowerCase());
-    el.innerHTML = `<b></b><span class="dim"></span>
-      <div class="stats">
-        <div>HP<strong>${b.maxHp}</strong></div>
-        <div>Armor<strong>${Math.round(b.armor * 100)}%</strong></div>
-        <div>Speed<strong>${Math.round(b.speed * 100)}</strong></div>
-        <div>Hit<strong>${Math.round(b.power)}</strong></div>
-      </div>
-      <div class="dim">Pool: ${money(s.pools[i])}</div><button></button>`;
-    el.querySelector('b').textContent = b.name;
-    el.querySelector('span').textContent = TYPES[b.type].label + (good.length ? ` · strong vs ${good.join(', ')}` : '');
-    const btn = el.querySelector('button');
-    const free = me.cents === 0;
-    btn.textContent = free ? `Free pick: ${b.name}` : `Bet on ${b.name}`;
-    btn.disabled = !betting || !!staked;
-    btn.onclick = () => {
-      if (free) return send({ t: 'pick', side: i });
-      const cents = Math.round(parseFloat($('#amount').value) * 100);
-      send({ t: 'bet', side: i, cents });
-    };
+    tile.className = 'tile' + (side === i && !p.watching ? ' on' : '');
+    tile.disabled = !betting || !!staked;
+    tile.setAttribute('aria-pressed', String(side === i));
+    tile.innerHTML = `<div class="who"><b></b><span>${mine ? 'Your pick' : `${bettors} ${bettors === 1 ? 'bettor' : 'bettors'}`}</span></div>
+      <div class="odds led">${mult ? mult.toFixed(2) + '×' : '—'}</div>
+      <div class="sub">${money(s.pools[i])} in the pool · ${TYPES[b.type].label}${good.length ? `, strong vs ${good.join(', ')}` : ''}</div>`;
+    tile.querySelector('b').textContent = b.name;
+    tile.onclick = () => { side = i; render(); };
+  });
+
+  $('#balance').textContent = money(p.cents);
+  $('#walletNote').textContent = p.bet ? `${money(p.bet.cents)} on ${bots[p.bet.side].name}` : broke ? 'Second wind' : '';
+  const chips = $('#chips');
+  chips.hidden = broke;
+  chips.replaceChildren(...[50, 100, 500, 'all'].map(v => {
+    const b = document.createElement('button');
+    b.textContent = v === 'all' ? 'All' : money(v).replace('.00', '');
+    b.setAttribute('aria-pressed', String(v === stake));
+    b.disabled = !betting || !!staked || (v !== 'all' && v > p.cents);
+    b.onclick = () => { stake = v; render(); };
+    return b;
+  }));
+
+  const bet = $('#bet');
+  bet.disabled = !betting || !!staked;
+  bet.textContent = !betting ? 'Bets locked'
+    : p.watching ? 'Watching this round'
+    : p.pick ? `Free pick on ${bots[p.pick.side].name}`
+    : p.bet ? 'Bet placed'
+    : broke ? `Free pick: ${bots[side].name}`
+    : `Bet ${money(stakeCents())} on ${bots[side].name}`;
+  bet.onclick = () => broke ? send({ t: 'pick', side }) : send({ t: 'bet', side, cents: stakeCents() });
+  $('#watch').disabled = !betting || !!staked;
+  $('#fight').hidden = !(s.you === s.host && betting);
+
+  const host = s.players.find(x => x.id === s.host);
+  let status = !betting ? 'Fight in progress'
+    : s.countdown != null ? 'Everyone is in'
+    : `Starts when everyone has bet or chosen to watch, or when ${s.you === s.host ? 'you start' : host.name + ' starts'} it`;
+  if (broke && betting && !staked) status = 'You are out of money. Pick the winner for free to get $1 back';
+  if (s.last && betting) {
+    const lb = makeBots(s.last.botSeed), got = s.last.credit[s.you];
+    status = (s.last.winner < 0 ? 'Last fight was a draw' : `Last fight: ${lb[s.last.winner].name} won ${s.last.ko ? 'by KO' : 'on HP'}`)
+      + (got ? `, you got ${money(got)}` : '') + ' · ' + status;
+  }
+  $('#status').textContent = status;
+
+  const crowd = $('#crowd');
+  crowd.replaceChildren('In the stands', ...[...s.players].sort((a, b) => b.cents - a.cents).map(x => {
+    const el = document.createElement('span');
+    el.className = 'pill' + (x.online ? '' : ' off');
+    const pick = x.bet || x.pick;
+    el.innerHTML = `<b></b><strong></strong><span></span>${pick ? `<span class="dot" style="background:${color(bots[pick.side])}"></span>` : ''}`;
+    el.querySelector('b').textContent = x.name[0].toUpperCase();
+    el.querySelector('strong').textContent = x.name + (x.id === s.host ? ' (host)' : '');
+    el.querySelector('span').textContent = x.watching ? 'watching' : x.pick ? 'free pick' : money(x.cents);
     return el;
   }));
-
-  const host = s.players.find(p => p.id === s.host);
-  let status = betting
-    ? (s.countdown != null ? 'Everyone is in. The fight starts in a few seconds.'
-      : isHost ? 'The fight starts by itself once everyone has bet or chosen to watch. Press FIGHT to start now.'
-      : `Waiting for everyone to bet or watch (or for ${host.name} to start).`)
-    : 'Fight in progress. Bets are locked.';
-  if (me.bet) status = `Your bet: ${money(me.bet.cents)} on ${bots[me.bet.side].name}. ` + status;
-  if (me.watching) status = 'You are watching this round. ' + status;
-  if (me.pick) status = `Second wind pick: ${bots[me.pick.side].name}. ` + status;
-  else if (me.cents === 0 && !me.bet && betting) status = 'You are broke! Pick the winner for free to get $1. ' + status;
-  $('#status').textContent = status;
-  $('#fight').hidden = !(isHost && betting);
-  $('#watch').disabled = !betting || !!staked;
-  $('#amount').disabled = !betting || !!staked || me.cents === 0;
-
-  $('#players').replaceChildren(...[...s.players].sort((a, b) => b.cents - a.cents).map(p => {
-    const li = document.createElement('li');
-    li.className = p.online ? '' : 'off';
-    const tag = p.bet ? ` · ${money(p.bet.cents)} on ${bots[p.bet.side].name}` : p.pick ? ` · free pick` : p.watching ? ' · watching' : '';
-    li.textContent = `${p.name}${p.id === s.host ? ' (host)' : ''}${tag}`;
-    const amt = document.createElement('span');
-    amt.textContent = money(p.cents);
-    li.append(amt);
-    return li;
-  }));
-
-  const last = $('#last');
-  last.hidden = !s.last;
-  if (s.last) {
-    const lb = makeBots(s.last.botSeed);
-    const got = s.last.credit[s.you];
-    last.textContent = (s.last.winner < 0 ? 'Last fight was a draw.' : `Last fight: ${lb[s.last.winner].name} won ${s.last.ko ? 'by KO' : 'on HP'}.`)
-      + (got ? ` You got ${money(got)}.` : '');
-  }
 }
 
 $('#fight').onclick = () => send({ t: 'fight' });
 $('#watch').onclick = () => send({ t: 'watch' });
 $('#copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => toast('Invite link copied'), () => toast(location.href));
 
-// ---------- rendering ----------
+// ---------- scoreboard + arena, every frame ----------
+for (const i of [0, 1]) $('#hp' + i).innerHTML = '<i></i>'.repeat(HP_DOTS);
 const ctx = $('#arena').getContext('2d');
-let lastT = performance.now();
+let lastT = performance.now(), lastBoard = '';
 
 function frame(t) {
   const dt = Math.min(1000, t - lastT);
@@ -168,10 +184,25 @@ function frame(t) {
   for (const p of sparks) { p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; p.vx *= 0.96; p.vy *= 0.96; p.life -= dt; }
   sparks = sparks.filter(p => p.life > 0);
   shake *= 0.88;
-  if (fight) draw(t);
+  if (fight) { drawArena(t); updateBoard(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+function updateBoard() {
+  const fighting = state.phase === 'fighting';
+  const secs = fighting ? Math.ceil((MAX_TICKS - fight.tick) / TPS) : 60;
+  const lit = fight.b.map(b => Math.ceil(Math.max(0, b.hp) / b.maxHp * HP_DOTS));
+  let call = '';
+  if (!fighting) call = countdownEnd ? `FIGHT IN ${Math.max(1, Math.ceil((countdownEnd - performance.now()) / 1000))}` : 'PLACE YOUR BETS';
+  else if (fight.over) call = fight.winner < 0 ? 'DRAW' : `${fight.ko ? 'KO' : 'TIME'} · ${fight.b[fight.winner].name.toUpperCase()} WINS`;
+  const key = [secs, lit, call].join('|');
+  if (key === lastBoard) return; // only touch the DOM when something changed
+  lastBoard = key;
+  $('#clock').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  lit.forEach((n, i) => [...$('#hp' + i).children].forEach((d, k) => d.classList.toggle('off', i ? k < HP_DOTS - n : k >= n)));
+  $('#call').textContent = call;
+}
 
 function burst(e) {
   const n = 8 + Math.round(e.dmg) + (e.crit ? 30 : 0);
@@ -182,11 +213,26 @@ function burst(e) {
   shake = Math.min(18, shake + e.dmg * 0.4 + (e.crit ? 10 : 0));
 }
 
-function draw(t) {
+function drawArena(t) {
   ctx.save();
-  ctx.clearRect(0, 0, ARENA, ARENA);
   ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-  drawFloor();
+  const g = ctx.createRadialGradient(ARENA_W / 2, ARENA_H * 0.4, 40, ARENA_W / 2, ARENA_H * 0.4, ARENA_W * 0.6);
+  g.addColorStop(0, '#34363a');
+  g.addColorStop(1, '#121315');
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, ARENA_W + 40, ARENA_H + 40);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 160; x < ARENA_W; x += 160) { ctx.moveTo(x, 0); ctx.lineTo(x, ARENA_H); }
+  for (let y = 160; y < ARENA_H; y += 160) { ctx.moveTo(0, y); ctx.lineTo(ARENA_W, y); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,178,30,0.5)';
+  ctx.lineWidth = 8;
+  ctx.setLineDash([36, 24]);
+  ctx.strokeRect(4, 4, ARENA_W - 8, ARENA_H - 8);
+  ctx.setLineDash([]);
+
   fight.b.forEach(b => drawBot(b, t));
 
   ctx.globalCompositeOperation = 'lighter';
@@ -196,41 +242,30 @@ function draw(t) {
     ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 1.5, p.y - p.vy * 1.5); ctx.stroke();
   }
   ctx.restore();
-  drawHud();
-}
-
-function drawFloor() {
-  ctx.fillStyle = '#26282c';
-  ctx.fillRect(0, 0, ARENA, ARENA);
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-  ctx.lineWidth = 2;
-  for (let i = 100; i < ARENA; i += 100) {
-    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, ARENA); ctx.moveTo(0, i); ctx.lineTo(ARENA, i); ctx.stroke();
-  }
-  ctx.strokeStyle = '#f2c200';
-  ctx.lineWidth = 3;
-  for (const [x, y] of [[90, 90], [650, 90], [90, 650], [650, 650]]) ctx.strokeRect(x, y, 60, 60);
-  ctx.lineWidth = 10;
-  ctx.setLineDash([30, 20]);
-  ctx.strokeRect(5, 5, ARENA - 10, ARENA - 10);
-  ctx.setLineDash([]);
 }
 
 function drawBot(b, t) {
-  const R = RADIUS, color = `hsl(${b.hue} 70% 50%)`;
-  const swing = b.cdLeft > b.cd - 8; // weapon just fired
+  const R = RADIUS, swing = b.cdLeft > b.cd - 8; // weapon just fired
   ctx.save();
   ctx.translate(b.x, b.y);
   ctx.rotate(Math.atan2(b.hy, b.hx));
-  ctx.fillStyle = '#111';
-  for (const s of [-1, 1]) ctx.fillRect(-R * 0.75, s * R * 0.78 - 7, R * 0.6, 14), ctx.fillRect(R * 0.05, s * R * 0.78 - 7, R * 0.6, 14);
-  ctx.fillStyle = color;
-  ctx.fillRect(-R * 0.85, -R * 0.62, R * 1.6, R * 1.24);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = '#0a0a0a';
+  for (const s of [-1, 1]) for (const x of [-R * 0.75, R * 0.05]) ctx.fillRect(x, s * R * 0.8 - 7, R * 0.6, 14);
+  ctx.fillStyle = color(b);
+  ctx.beginPath(); ctx.roundRect(-R * 0.85, -R * 0.65, R * 1.6, R * 1.3, 6); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.roundRect(-R * 0.85, -R * 0.65, R * 1.6, R * 0.3, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.fillRect(-R * 0.5, -R * 0.3, R * 0.8, R * 0.6);
-  ctx.fillStyle = '#c9ccd1';
-  ctx.strokeStyle = '#c9ccd1';
+  ctx.fillStyle = '#dfe3e8';
+  ctx.strokeStyle = '#dfe3e8';
   if (b.type === 'spinner') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(R * 0.9, 0, R * 0.9, 0, Math.PI * 2); ctx.stroke();
     ctx.save(); ctx.translate(R * 0.9, 0); ctx.rotate(t / 25);
     ctx.fillRect(-R * 0.9, -5, R * 1.8, 10); ctx.restore();
   } else if (b.type === 'vertical') {
@@ -238,9 +273,9 @@ function drawBot(b, t) {
     ctx.fillStyle = '#555';
     for (let k = 0; k < 4; k++) ctx.fillRect(R * 0.75, -R * 0.5 + ((t / 8 + k * 9) % R), 14, 3);
   } else if (b.type === 'wedge') {
-    ctx.beginPath(); ctx.moveTo(R * 0.75, -R * 0.65); ctx.lineTo(R * 1.25, 0); ctx.lineTo(R * 0.75, R * 0.65); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(R * 0.75, -R * 0.65); ctx.lineTo(R * 1.35, 0); ctx.lineTo(R * 0.75, R * 0.65); ctx.fill();
   } else if (b.type === 'flipper') {
-    ctx.fillStyle = swing ? '#fff' : '#c9ccd1';
+    ctx.fillStyle = swing ? '#fff' : '#dfe3e8';
     ctx.fillRect(R * 0.75, -R * 0.55, swing ? R * 0.7 : R * 0.4, R * 1.1);
   } else {
     ctx.lineWidth = 8;
@@ -248,34 +283,4 @@ function drawBot(b, t) {
     ctx.fillRect(swing ? R * 1.1 : 0, swing ? -12 : -R * 0.9 - 12, 22, 24);
   }
   ctx.restore();
-}
-
-function drawHud() {
-  fight.b.forEach((b, i) => {
-    const w = 300, x = i ? ARENA - 20 - w : 20, y = 24, pct = Math.max(0, b.hp / b.maxHp);
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(x, y, w, 18);
-    ctx.fillStyle = `hsl(${b.hue} 70% 50%)`;
-    ctx.fillRect(i ? x + w * (1 - pct) : x, y, w * pct, 18);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 16px system-ui';
-    ctx.textAlign = i ? 'right' : 'left';
-    ctx.fillText(b.name, i ? x + w : x, y + 38);
-  });
-  const left = Math.ceil((MAX_TICKS - fight.tick) / TPS);
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 28px ui-monospace, monospace';
-  ctx.fillStyle = left <= 10 ? '#e5484d' : '#fff';
-  ctx.fillText(state.phase === 'fighting' ? left : 60, ARENA / 2, 44);
-
-  let banner = '';
-  if (state.phase === 'betting') banner = countdownEnd ? `FIGHT IN ${Math.max(1, Math.ceil((countdownEnd - performance.now()) / 1000))}` : 'PLACE YOUR BETS';
-  else if (fight.over) banner = fight.winner < 0 ? 'DRAW' : `${fight.ko ? 'KO!' : 'TIME!'} ${fight.b[fight.winner].name} WINS`;
-  if (banner) {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(0, ARENA / 2 - 40, ARENA, 80);
-    ctx.fillStyle = '#f2c200';
-    ctx.font = 'bold 40px system-ui';
-    ctx.fillText(banner, ARENA / 2, ARENA / 2 + 14);
-  }
 }

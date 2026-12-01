@@ -2,7 +2,8 @@
 // only + - * / and Math.sqrt (IEEE exact) — no Math.sin/cos/atan2/hypot.
 export const TPS = 30;
 export const MAX_TICKS = 60 * TPS;
-export const ARENA = 800;
+export const ARENA_W = 800; // wide, like a stadium screen
+export const ARENA_H = 400;
 export const RADIUS = 34;
 const MISS = 0.3, CRIT = 0.08;
 
@@ -64,7 +65,7 @@ export function createFight(bots, seed) {
   return {
     r, tick: 0, over: false, winner: null, ko: false, events: [],
     b: bots.map((bot, i) => ({
-      ...bot, x: i ? 600 : 200, y: 300 + r() * 200, vx: 0, vy: 0,
+      ...bot, x: i ? 560 : 240, y: 120 + r() * 160, vx: 0, vy: 0,
       hx: i ? -1 : 1, hy: 0, hp: bot.maxHp, cdLeft: 20,
     })),
   };
@@ -115,9 +116,9 @@ export function step(f) {
   }
   for (const me of b) {
     if (me.x < RADIUS) { me.x = RADIUS; me.vx = -me.vx * 0.5; }
-    if (me.x > ARENA - RADIUS) { me.x = ARENA - RADIUS; me.vx = -me.vx * 0.5; }
+    if (me.x > ARENA_W - RADIUS) { me.x = ARENA_W - RADIUS; me.vx = -me.vx * 0.5; }
     if (me.y < RADIUS) { me.y = RADIUS; me.vy = -me.vy * 0.5; }
-    if (me.y > ARENA - RADIUS) { me.y = ARENA - RADIUS; me.vy = -me.vy * 0.5; }
+    if (me.y > ARENA_H - RADIUS) { me.y = ARENA_H - RADIUS; me.vy = -me.vy * 0.5; }
   }
   if (overlap > -6) {
     const first = r() < 0.5 ? 0 : 1; // random order so both can't die on the same tick
