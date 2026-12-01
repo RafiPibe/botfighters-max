@@ -1,4 +1,4 @@
-import { makeBots, createFight, step, TYPES, EDGE, TPS, MAX_TICKS, ARENA_W, ARENA_H, RADIUS } from './sim.js';
+import { makeBots, createFight, step, TYPES, EDGE, TPS, MAX_TICKS, ARENA_W, ARENA_H, RADIUS, HOUSE_SEED_CENTS } from './sim.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 
 const $ = s => document.querySelector(s);
@@ -92,7 +92,7 @@ const stakeCents = () => Math.min(stake === 'all' ? me().cents : stake, me().cen
 function render() {
   const s = state, p = me(), betting = s.phase === 'betting';
   const staked = p.bet || p.pick || p.watching, broke = p.cents === 0 && !p.bet;
-  const total = s.pools[0] + s.pools[1];
+  const total = s.pools[0] + s.pools[1] + 2 * HOUSE_SEED_CENTS; // matches settle()
   if (p.bet) side = p.bet.side;
   if (p.pick) side = p.pick.side;
 
@@ -104,13 +104,13 @@ function render() {
     const bettors = s.players.filter(x => x.bet?.side === i).length;
     // payout per $1: your own stake joins the pool before you bet
     const add = staked ? 0 : stakeCents();
-    const pool = s.pools[i] + add, mult = pool ? (total + add) / pool : 0;
+    const pool = s.pools[i] + HOUSE_SEED_CENTS + add, mult = (total + add) / pool;
     const good = Object.keys(EDGE[b.type]).map(t => TYPES[t].label.toLowerCase());
     tile.className = 'tile' + (side === i && !p.watching ? ' on' : '');
     tile.disabled = !betting || !!staked;
     tile.setAttribute('aria-pressed', String(side === i));
     tile.innerHTML = `<div class="who"><b></b><span>${mine ? 'Your pick' : `${bettors} ${bettors === 1 ? 'bettor' : 'bettors'}`}</span></div>
-      <div class="odds led">${mult ? mult.toFixed(2) + '×' : '—'}</div>
+      <div class="odds led">${mult.toFixed(2)}×</div>
       <div class="sub">${money(s.pools[i])} in the pool · ${TYPES[b.type].label}${good.length ? `, strong vs ${good.join(', ')}` : ''}</div>`;
     tile.querySelector('b').textContent = b.name;
     // who backed this bot, biggest stake first

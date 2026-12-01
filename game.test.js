@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBots, runFight, settle, MAX_TICKS } from './public/sim.js';
+import { makeBots, runFight, settle, MAX_TICKS, HOUSE_SEED_CENTS } from './public/sim.js';
 import * as game from './game.js';
 
 test('same seed gives the same bots and the same fight', () => {
@@ -25,17 +25,24 @@ test('fights end by the timer and archetypes stay balanced', () => {
   }
 });
 
-test('payouts never create or lose money', () => {
+test('payouts: winners profit, house never overpays, draws refund', () => {
   for (let s = 1; s <= 500; s++) {
     const bets = Array.from({ length: 1 + (s % 7) }, (_, i) => ({ id: i, side: (s * (i + 3)) % 2, cents: 1 + ((s * 31 + i * 17) % 997) }));
     const total = bets.reduce((a, x) => a + x.cents, 0);
-    for (const winner of [0, 1, -1]) {
-      const paid = Object.values(settle(bets, winner)).reduce((a, c) => a + c, 0);
-      assert.equal(paid, total);
+    const sum = c => Object.values(c).reduce((a, v) => a + v, 0);
+    assert.equal(sum(settle(bets, -1)), total, 'draw refunds exactly');
+    for (const winner of [0, 1]) {
+      const credit = settle(bets, winner);
+      assert.ok(sum(credit) <= total + 2 * HOUSE_SEED_CENTS, 'never more than the pot');
+      for (const x of bets) {
+        if (x.side === winner) assert.ok(credit[x.id] >= x.cents, 'winners at least get their stake back');
+        else assert.equal(credit[x.id], undefined, 'losers get nothing');
+      }
     }
   }
-  // nobody backed the winner -> refunds
-  assert.deepEqual(settle([{ id: 1, side: 0, cents: 300 }], 1), { 1: 300 });
+  // alone: a win pays more than the stake, a loss costs it
+  assert.deepEqual(settle([{ id: 1, side: 0, cents: 100 }], 0), { 1: 166 });
+  assert.deepEqual(settle([{ id: 1, side: 0, cents: 100 }], 1), {});
 });
 
 test('betting rules, second wind and settling after the replay', () => {
@@ -63,7 +70,8 @@ test('betting rules, second wind and settling after the replay', () => {
   assert.equal(game.tick(room, 1000 + game.fightMs(room)), false, 'not settled mid-replay');
   assert.equal(game.tick(room, 1000 + game.fightMs(room) + 3000), true);
   assert.equal(broke.cents, winner === 1 ? 100 : 0);
-  assert.equal(rich.cents, 1000); // sole bettor: wins the pool or is refunded
+  // sole bettor with $5: win pays floor(500 * 900 / 700), loss costs the stake, draw refunds
+  assert.equal(rich.cents, { 0: 500 + 642, 1: 500, [-1]: 1000 }[winner]);
   assert.equal(room.phase, 'betting');
 });
 

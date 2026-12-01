@@ -154,22 +154,20 @@ export function runFight(bots, seed) {
   return { winner: f.winner, ko: f.ko, ticks: f.tick };
 }
 
-// Pool betting. bets: [{id, side, cents}], one per id. Returns {id: cents credited}.
-// No winning bets (or a draw, winner -1) refunds everyone. Rounding leftovers go to the biggest winning bet.
+// The house seeds each bot's pool so a lone bettor still wins or loses money.
+export const HOUSE_SEED_CENTS = 200;
+
+// Pool betting with a house seed. bets: [{id, side, cents}], one per id. Returns {id: cents credited}.
+// Draw (winner -1) refunds everyone; if nobody backed the winner, losing bets go to the house.
 export function settle(bets, winner) {
   const credit = {};
-  const total = bets.reduce((s, x) => s + x.cents, 0);
-  const winners = bets.filter(x => x.side === winner);
-  const pool = winners.reduce((s, x) => s + x.cents, 0);
-  if (!pool) {
+  if (winner < 0) {
     for (const x of bets) credit[x.id] = x.cents;
     return credit;
   }
-  let paid = 0;
-  for (const x of winners) {
-    credit[x.id] = Math.floor(x.cents * total / pool);
-    paid += credit[x.id];
-  }
-  credit[winners.reduce((a, x) => (x.cents > a.cents ? x : a)).id] += total - paid;
+  const total = bets.reduce((s, x) => s + x.cents, 0) + 2 * HOUSE_SEED_CENTS;
+  const pool = bets.filter(x => x.side === winner).reduce((s, x) => s + x.cents, 0) + HOUSE_SEED_CENTS;
+  // rounding down keeps the house from ever paying out more than the pot
+  for (const x of bets) if (x.side === winner) credit[x.id] = Math.floor(x.cents * total / pool);
   return credit;
 }
