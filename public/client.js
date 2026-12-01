@@ -319,3 +319,46 @@ function drawBot(b, t) {
   }
   ctx.restore();
 }
+
+// ---------- how to play ----------
+const HOWTO = [
+  ['1-lobby', 'Start a room', 'Type your name and press Create room. Share the 4-letter code or the Invite link so friends land in the same room. Everyone starts with $10 of play money.'],
+  ['2-bots', 'Meet the bots', 'Every round two random bots roll into the arena. Their names and HP sit on the scoreboard. Each tile below says what type the bot is and which types it is strong against.'],
+  ['3-bet', 'Place your bet', 'Tap a bot, pick an amount, press Bet. The big number is what $1 pays if that bot wins. The more people back a bot, the less it pays. The house adds $2 to each side, so even a solo bet can win.'],
+  ['4-countdown', 'Or just watch', 'Not feeling it? Press Just watch this round. Once everyone has bet or chosen to watch, a 5 second countdown starts the fight. The host can also press Start now.'],
+  ['5-fight', 'The fight', 'Bots fight for up to 60 seconds. The HP dots on the scoreboard drop with every hit, and big crits throw extra sparks. Watch who backed whom on each tile.'],
+  ['6-result', 'Get paid', 'Knock the other bot out, or have more HP left when time runs out. Winning bets split the whole pot by stake, losing bets are gone, and a draw refunds everyone. Then two new bots roll in.'],
+  ['7-broke', 'Second wind', 'Hit $0? You get a free pick every round. Call the winner and you get $1 back to bet with again.'],
+];
+const how = $('#howto');
+let howAt = 0;
+$('#howBar').innerHTML = HOWTO.map((_, i) => `<li><button data-how="${i}" aria-label="Step ${i + 1}"></button></li>`).join('');
+function howGo(i) {
+  if (i >= HOWTO.length) return how.close();
+  howAt = Math.max(0, i);
+  const [img, title, text] = HOWTO[howAt];
+  how.querySelector('.how-img').src = `howto/${img}.jpg`;
+  how.querySelector('.how-img').alt = title;
+  how.querySelector('small').textContent = `Step ${howAt + 1} of ${HOWTO.length}`;
+  how.querySelector('h2').textContent = title.toUpperCase();
+  how.querySelector('p').textContent = text;
+  how.querySelectorAll('.how-bar button').forEach((b, k) => { b.classList.toggle('done', k <= howAt); b.toggleAttribute('aria-current', k === howAt); });
+  how.querySelector('[data-how=prev]').disabled = howAt === 0;
+  how.querySelector('[data-how=next]').textContent = howAt === HOWTO.length - 1 ? 'Got it' : 'Next';
+}
+document.querySelectorAll('.how-open').forEach(b => b.onclick = () => { sfx.click(); howGo(0); how.showModal(); });
+how.addEventListener('click', e => {
+  const r = how.getBoundingClientRect(); // the backdrop counts as the dialog, so check the click landed outside the box
+  if (e.target === how && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) return how.close();
+  const a = e.target.closest('[data-how]')?.dataset.how;
+  if (a == null) return;
+  sfx.click();
+  if (a === 'close') how.close();
+  else if (a === 'prev') howGo(howAt - 1);
+  else if (a === 'next') howGo(howAt + 1);
+  else howGo(Number(a));
+});
+how.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') howGo(howAt + 1);
+  if (e.key === 'ArrowLeft') howGo(howAt - 1);
+});

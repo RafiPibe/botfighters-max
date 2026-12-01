@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import handler from './api/room.js';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
 
 http.createServer(async (req, res) => {
   try {

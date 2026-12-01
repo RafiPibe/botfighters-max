@@ -91,6 +91,7 @@
   .chips { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:12px 0 10px; }
   .chips button { padding:6px 0 8px; clip-path:var(--notch); background:var(--s2); color:var(--t2); box-shadow:inset 0 -3px 0 #0a0a0b; }
   .chips button[aria-pressed="true"] { background:var(--t1); color:var(--bg); box-shadow:inset 0 -3px 0 #8d8c86; }
+  .chips[hidden] { display:none; } /* display:grid above would otherwise beat [hidden] */
   #bet { width:100%; }
   .actions { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; white-space:nowrap; }
 
@@ -101,6 +102,22 @@
   .pill.off { opacity:.45; }
   .pill strong { color:var(--t1); font-weight:500; }
 
+  /* how to play */
+  .how-lobby { display:block; margin:12px auto 0; }
+  #howto { border:0; padding:20px; width:min(760px, calc(100% - 32px)); max-height:calc(100% - 32px); background:var(--dots), var(--panel); color:var(--t1);
+    clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--edge); }
+  #howto::backdrop { background:rgba(0,0,0,.78); }
+  .how-top { display:flex; align-items:center; gap:16px; }
+  .how-bar { flex:1; display:flex; gap:4px; margin:0; padding:0; list-style:none; }
+  .how-bar li { flex:1; }
+  .how-bar button { display:block; width:100%; height:12px; padding:0; background:var(--amber-off); transition:background-color .2s var(--ease), box-shadow .2s var(--ease); }
+  .how-bar button.done { background:var(--amber); box-shadow:0 0 6px rgba(255,178,30,.5); }
+  .how-img { display:block; width:100%; aspect-ratio:1100 / 740; object-fit:contain; background:#050505; margin:16px 0; clip-path:var(--notch); }
+  .how-text small { color:var(--t3); }
+  .how-text h2 { margin:2px 0 6px; font-size:30px; line-height:1.1; font-weight:900; }
+  .how-text p { margin:0; color:var(--t2); max-width:64ch; min-height:3.9em; }
+  .how-nav { display:flex; justify-content:space-between; margin-top:16px; }
+  .how-nav .btn { min-width:120px; }
   #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#000; color:var(--amber); padding:10px 16px; clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--amber-dim); display:none; }
   @media (max-width:820px) {
     #game { padding:16px; }
@@ -134,6 +151,7 @@
         <button id="create" class="btn">Create room</button>
         <button id="join" class="btn primary">Join</button>
       </div>
+      <button class="link how-open how-lobby">How to play</button>
     </div></div>
   </section>
 
@@ -141,6 +159,7 @@
     <div class="top">
       <span class="logo led">BOT FIGHTERS MAX</span>
       <span class="room">Room <b class="led" id="roomCode"></b></span>
+      <button class="link how-open">How to play</button>
       <button id="copy" class="link">Invite</button>
       <button id="mute" class="link"></button>
       <button id="leave" class="link">Leave</button>
@@ -173,6 +192,12 @@
 
     <div class="crowd" id="crowd"></div>
   </main>
+  <dialog id="howto" aria-label="How to play">
+    <div class="how-top"><ol class="how-bar" id="howBar"></ol><button class="link" data-how="close">Close</button></div>
+    <img class="how-img" alt="">
+    <div class="how-text"><small></small><h2 class="led"></h2><p></p></div>
+    <div class="how-nav"><button class="btn" data-how="prev">Back</button><button class="btn primary" data-how="next">Next</button></div>
+  </dialog>
   <div id="toast" role="alert"></div>
   <script type="module" src="client.js"></script>
 </body>
