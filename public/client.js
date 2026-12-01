@@ -108,6 +108,13 @@ function render() {
       <div class="odds led">${mult ? mult.toFixed(2) + '×' : '—'}</div>
       <div class="sub">${money(s.pools[i])} in the pool · ${TYPES[b.type].label}${good.length ? `, strong vs ${good.join(', ')}` : ''}</div>`;
     tile.querySelector('b').textContent = b.name;
+    // who backed this bot, biggest stake first
+    const backers = s.players.filter(x => (x.bet || x.pick)?.side === i).sort((a, b) => (b.bet?.cents || 0) - (a.bet?.cents || 0));
+    const list = document.createElement('div');
+    list.className = 'backers';
+    list.append(...backers.map(x => pill(x, x.id === s.you ? 'You' : x.name, x.bet ? money(x.bet.cents) : 'free pick')));
+    if (!backers.length) list.textContent = 'No backers yet';
+    tile.append(list);
     tile.onclick = () => { side = i; render(); };
   });
 
@@ -150,15 +157,19 @@ function render() {
 
   const crowd = $('#crowd');
   crowd.replaceChildren('In the stands', ...[...s.players].sort((a, b) => b.cents - a.cents).map(x => {
-    const el = document.createElement('span');
-    el.className = 'pill' + (x.online ? '' : ' off');
     const pick = x.bet || x.pick;
-    el.innerHTML = `<b></b><strong></strong><span></span>${pick ? `<span class="dot" style="background:${color(bots[pick.side])}"></span>` : ''}`;
-    el.querySelector('b').textContent = x.name[0].toUpperCase();
-    el.querySelector('strong').textContent = x.name + (x.id === s.host ? ' (host)' : '');
-    el.querySelector('span').textContent = x.watching ? 'watching' : x.pick ? 'free pick' : money(x.cents);
-    return el;
+    return pill(x, x.name + (x.id === s.host ? ' (host)' : ''), x.watching ? 'watching' : x.pick ? 'free pick' : money(x.cents), pick && color(bots[pick.side]));
   }));
+}
+
+function pill(x, name, note, dot) {
+  const el = document.createElement('span');
+  el.className = 'pill' + (x.online ? '' : ' off');
+  el.innerHTML = `<b></b><strong></strong><span></span>${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}`;
+  el.querySelector('b').textContent = x.name[0].toUpperCase();
+  el.querySelector('strong').textContent = name;
+  el.querySelector('span').textContent = note;
+  return el;
 }
 
 $('#fight').onclick = () => send({ t: 'fight' });
