@@ -16,7 +16,7 @@ try { $('#name').value = localStorage.getItem('bfm-name') || ''; } catch {}
 $('#code').value = new URLSearchParams(location.search).get('room') || '';
 
 let state, bots, fight, countdownEnd = null, acc = 0, sparks = [], shake = 0;
-let side = 0, stake = 100; // selected bot and chip; stake 'all' = whole balance
+let poller, side = 0, stake = 100; // selected bot and chip; stake 'all' = whole balance
 
 async function send(msg) {
   try {
@@ -27,7 +27,7 @@ async function send(msg) {
     });
     const m = await r.json();
     if (m.error && msg.t !== 'view') toast(m.error);
-    if (m.state) onState(m.state);
+    if (m.state && (poller || msg.t === 'join')) onState(m.state); // ignore late replies after leaving
     return m.state;
   } catch {
     if (msg.t !== 'view') toast('Connection problem, try again');
@@ -40,7 +40,7 @@ async function connect(code) {
   try { localStorage.setItem('bfm-name', name); } catch {}
   if (!(await send({ t: 'join', name, code }))) return;
   // shortcut: polling every second, fine for friend groups; switch to Supabase Realtime broadcast if rooms get big
-  setInterval(() => send({ t: 'view' }), 1000);
+  poller = setInterval(() => send({ t: 'view' }), 1000);
 }
 $('#create').onclick = () => connect('');
 $('#join').onclick = () => connect($('#code').value.trim());
@@ -162,6 +162,17 @@ function render() {
 }
 
 $('#fight').onclick = () => send({ t: 'fight' });
+$('#leave').onclick = async () => {
+  if (!confirm('Leave this room? Your balance here will be lost.')) return;
+  clearInterval(poller);
+  poller = null;
+  await send({ t: 'leave' });
+  state = null;
+  history.replaceState(null, '', location.pathname);
+  $('#code').value = '';
+  $('#game').style.display = 'none';
+  $('#lobby').style.display = 'block';
+};
 $('#watch').onclick = () => send({ t: 'watch' });
 $('#copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => toast('Invite link copied'), () => toast(location.href));
 

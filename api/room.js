@@ -56,13 +56,19 @@ export default async function handler(req, res) {
         else if (t === 'pick') error = game.pick(room, token, m.side);
         else if (t === 'watch') error = game.watch(room, token);
         else if (t === 'fight') error = game.startFight(room, token, now);
-        else if (t !== 'view') return reply(res, 400, { error: 'Unknown action' });
+        else if (t === 'leave') {
+          if (!game.leave(room, token)) { // last one out deletes the room
+            if (!(await rpc('delete_room', { p_code: room.code, p_version: version }))) continue;
+            return reply(res, 200, {});
+          }
+        } else if (t !== 'view') return reply(res, 400, { error: 'Unknown action' });
         if (t !== 'view' && !error) changed = true;
       }
       changed = game.tick(room, now) || changed; // the action may have completed (or broken) "everyone decided"
 
       // someone else saved first (or the new code was taken): reload and try again
       if (changed && !(await rpc('save_room', { p_code: room.code, p_state: room, p_version: version }))) continue;
+      if (t === 'leave') return reply(res, 200, {});
       // v lets the client drop responses that arrive out of order
       return reply(res, 200, { error, state: { ...game.view(room, token, now), v: version + (changed ? 1 : 0) } });
     }

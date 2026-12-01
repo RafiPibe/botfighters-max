@@ -6,84 +6,100 @@
 <title>Bot Fighters Max</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Archivo:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=VT323&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#111213; --s1:#18191b; --s2:#202124; --hair:rgba(236,236,232,.08); --t1:#ecece8; --t2:#a3a39e; --t3:#6b6b67;
-    --amber:#ffb21e; --amber-off:#2a2109; --ease:cubic-bezier(.2,.7,.2,1); }
+  :root {
+    --bg:#0e0e0f; --panel:#070707; --s2:#1c1c1e; --edge:#26262a; --t1:#efeee9; --t2:#a8a7a1; --t3:#6d6c68;
+    --amber:#ffb21e; --amber-dim:#7a5a14; --amber-off:#2a2109; --amber-deep:#b37800;
+    --dots:radial-gradient(rgba(255,178,30,.07) 1px, transparent 1.4px) 0 0 / 6px 6px;
+    --notch:polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+    --ease:cubic-bezier(.2,.7,.2,1);
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--t1); font:400 14px/1.4 Archivo, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
+  body { margin:0; background:var(--bg); color:var(--t1); font:400 19px/1.3 VT323, ui-monospace, monospace; font-variant-numeric:tabular-nums; font-synthesis:none; }
   button, input { font:inherit; color:inherit; }
-  button { border:0; cursor:pointer; background:none; transition:background-color .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
+  button { border:0; cursor:pointer; background:none; }
   button:focus-visible, input:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
-  button:disabled { cursor:default; opacity:.45; }
-  .led { font-family:Doto, ui-monospace, monospace; font-weight:900; color:var(--amber); letter-spacing:.02em; }
-  .muted { color:var(--t3); }
+  button:disabled { cursor:default; opacity:.4; }
+  .led { font-family:Doto, ui-monospace, monospace; font-weight:900; color:var(--amber); text-shadow:0 0 10px rgba(255,178,30,.35); }
 
-  /* lobby */
-  #lobby { max-width:400px; margin:12vh auto; padding:0 16px; }
-  #lobby .board { background:#060606; border-radius:16px; padding:24px; box-shadow:0 0 0 1px var(--hair); }
-  #lobby h1 { margin:0; font-size:34px; line-height:1; }
-  #lobby p { margin:12px 0 20px; color:var(--t2); }
-  label { display:block; color:var(--t3); margin:12px 0 4px; }
-  input { width:100%; background:var(--s1); border:1px solid var(--hair); border-radius:8px; padding:10px 12px; }
-  #code { text-transform:uppercase; letter-spacing:.2em; }
-  .row { display:flex; gap:8px; margin-top:20px; }
-  .row > * { flex:1; }
-  .btn { padding:10px 12px; border-radius:8px; background:var(--s2); font-weight:500; }
-  .btn:hover:not(:disabled) { background:#2a2b2e; }
-  .btn.primary { background:var(--amber); color:#1a1204; font-weight:600; }
+  /* chunky arcade buttons: a darker lip under the face, pressed = lip disappears */
+  .btn { position:relative; padding:10px 14px 12px; clip-path:var(--notch); background:var(--s2); color:var(--t1); font-weight:500;
+    box-shadow:inset 0 -4px 0 #0a0a0b; transition:transform .08s var(--ease), box-shadow .08s var(--ease), background-color .15s var(--ease); }
+  .btn:hover:not(:disabled) { background:#26262a; }
+  .btn:active:not(:disabled) { transform:translateY(2px); box-shadow:inset 0 -2px 0 #0a0a0b; }
+  .btn.primary { background:var(--amber); color:#1a1204; font-weight:600; box-shadow:inset 0 -4px 0 var(--amber-deep); }
   .btn.primary:hover:not(:disabled) { background:#ffc04a; }
+  .btn.primary:active:not(:disabled) { box-shadow:inset 0 -2px 0 var(--amber-deep); }
+  .link { color:var(--t2); padding:6px 10px; clip-path:var(--notch); transition:color .15s var(--ease), background-color .15s var(--ease); }
+  .link:hover:not(:disabled) { color:var(--t1); background:var(--s2); }
+
+  /* lobby: a marquee sign framed by light bulbs */
+  #lobby { max-width:440px; margin:96px auto; padding:0 16px; }
+  .marquee { padding:14px; background:radial-gradient(circle, var(--amber) 2.5px, var(--amber-off) 3px, transparent 3.5px) 0 0 / 14px 14px, #0a0806; clip-path:var(--notch); }
+  .marquee .face { background:var(--dots), var(--panel); padding:28px 24px 24px; }
+  .marquee h1 { margin:0; font-size:46px; line-height:.95; }
+  .marquee h1 small { display:block; font-size:20px; color:var(--t2); text-shadow:none; margin-top:8px; letter-spacing:.04em; }
+  .marquee p { margin:16px 0 20px; color:var(--t2); }
+  label { display:block; color:var(--t3); margin:14px 0 6px; }
+  input { width:100%; background:#000; border:0; box-shadow:inset 0 0 0 2px var(--edge); clip-path:var(--notch); padding:12px 14px; color:var(--amber); caret-color:var(--amber); }
+  input::placeholder { color:var(--t3); text-transform:none; letter-spacing:0; }
+  #code { text-transform:uppercase; letter-spacing:.3em; }
+  .row { display:flex; gap:8px; margin-top:24px; }
+  .row > * { flex:1; }
 
   /* game */
   #game { display:none; max-width:1100px; margin:0 auto; padding:20px; }
-  .top { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
-  .top .logo { font-weight:600; font-size:16px; white-space:nowrap; }
-  .top .room { margin-left:auto; color:var(--t3); }
-  .top .room b { color:var(--t1); font-weight:500; letter-spacing:.12em; }
-  .link { color:var(--t2); padding:4px 8px; border-radius:6px; }
-  .link:hover { color:var(--t1); background:var(--s2); }
+  .top { display:flex; align-items:center; gap:8px; margin-bottom:16px; }
+  .top .logo { font-size:22px; white-space:nowrap; }
+  .top .room { margin-left:auto; margin-right:8px; color:var(--t3); white-space:nowrap; }
+  .top .room b { font-size:20px; letter-spacing:.16em; margin-left:4px; }
 
-  .board { background:#060606; border-radius:16px; padding:12px; box-shadow:inset 0 0 0 1px #000, 0 0 0 1px var(--hair); }
+  .board { background:var(--dots), var(--panel); padding:12px; clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--edge); }
   .score { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:16px; padding:4px 8px 12px; }
   .score > div { min-width:0; }
   .score .n { font-size:clamp(18px, 3vw, 30px); line-height:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .score .r { text-align:right; }
-  .clock { font-size:clamp(30px, 5vw, 48px); line-height:1; padding:4px 16px; border:1px solid var(--amber-off); border-radius:8px; }
+  .clock { font-size:clamp(30px, 5vw, 48px); line-height:1; padding:4px 16px; background:#000; box-shadow:inset 0 0 0 2px var(--amber-off); clip-path:var(--notch); }
   .hp { display:flex; gap:4px; margin-top:8px; }
   .score .r .hp { justify-content:flex-end; }
-  .hp i { width:8px; height:8px; border-radius:50%; background:var(--amber); transition:background-color .2s var(--ease); }
-  .hp i.off { background:var(--amber-off); }
-  .screen { position:relative; border-radius:8px; overflow:hidden; }
-  .screen::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); }
+  .hp i { width:8px; height:8px; background:var(--amber); box-shadow:0 0 6px rgba(255,178,30,.5); transition:background-color .2s var(--ease), box-shadow .2s var(--ease); }
+  .hp i.off { background:var(--amber-off); box-shadow:none; }
+  .screen { position:relative; overflow:hidden; clip-path:var(--notch); }
+  .screen::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg, rgba(0,0,0,.2) 0 1px, transparent 1px 3px); }
   canvas { display:block; width:100%; aspect-ratio:2 / 1; background:#141517; }
   .call { position:absolute; left:0; right:0; bottom:20px; text-align:center; pointer-events:none; }
-  .call span { display:inline-block; background:rgba(6,6,6,.85); padding:8px 20px; border-radius:8px; font-size:clamp(20px, 3.4vw, 32px); }
+  .call span { display:inline-block; background:rgba(0,0,0,.85); padding:8px 20px; font-size:clamp(20px, 3.4vw, 32px); clip-path:var(--notch); }
   .call span:empty { display:none; }
 
-  .status { margin:12px 4px 0; color:var(--t2); min-height:20px; }
-  .under { display:grid; grid-template-columns:1fr 1fr 280px; gap:12px; margin-top:12px; }
-  .tile { display:flex; flex-direction:column; justify-content:flex-start; text-align:left; background:var(--s1); border:1px solid var(--hair); border-radius:12px; padding:16px; }
-  button.tile:hover:not(:disabled) { background:#1d1e21; }
-  .tile.on { border-color:rgba(255,178,30,.6); }
-  .who { display:flex; justify-content:space-between; gap:8px; color:var(--t2); }
-  .who b { color:var(--t1); font-weight:500; }
-  .odds { font-size:clamp(30px, 4vw, 40px); line-height:1.1; margin:8px 0 4px; }
+  /* ribbon board under the screen */
+  .status { margin:12px 0 0; padding:8px 14px; min-height:38px; background:#000; color:var(--amber); clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--amber-off); }
+  .status::before { content:'▸ '; color:var(--amber-dim); }
+
+  .under { display:grid; grid-template-columns:1fr 1fr 290px; gap:12px; margin-top:12px; }
+  .tile { display:flex; flex-direction:column; justify-content:flex-start; text-align:left; background:var(--dots), var(--panel); padding:16px; clip-path:var(--notch);
+    box-shadow:inset 0 0 0 2px var(--edge); transition:box-shadow .15s var(--ease); }
+  button.tile:hover:not(:disabled) { box-shadow:inset 0 0 0 2px #3a3a3f; }
+  .tile.on, button.tile.on:hover { box-shadow:inset 0 0 0 2px var(--amber); }
+  .who { display:flex; justify-content:space-between; gap:8px; color:var(--t3); }
+  .who b { color:var(--t1); font-weight:400; font-size:22px; }
+  .odds { font-size:clamp(32px, 4.4vw, 44px); line-height:1.1; margin:8px 0 6px; }
   .sub { color:var(--t3); }
-  .bal { font-size:30px; line-height:1.1; margin-top:4px; }
-  .chips { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:12px 0 8px; }
-  .chips button { padding:6px 0; border-radius:8px; background:var(--s2); color:var(--t2); font-weight:500; }
-  .chips button[aria-pressed="true"] { background:var(--t1); color:var(--bg); }
+  .bal { font-size:34px; line-height:1.1; margin-top:4px; }
+  .chips { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:12px 0 10px; }
+  .chips button { padding:6px 0 8px; clip-path:var(--notch); background:var(--s2); color:var(--t2); box-shadow:inset 0 -3px 0 #0a0a0b; }
+  .chips button[aria-pressed="true"] { background:var(--t1); color:var(--bg); box-shadow:inset 0 -3px 0 #8d8c86; }
   #bet { width:100%; }
-  .actions { display:flex; justify-content:center; gap:4px; margin-top:8px; }
+  .actions { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:8px; white-space:nowrap; }
 
   .crowd { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:16px; color:var(--t3); }
-  .pill { display:flex; align-items:center; gap:8px; background:var(--s1); border:1px solid var(--hair); border-radius:20px; padding:4px 12px 4px 4px; color:var(--t2); }
-  .pill b { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; background:var(--s2); color:var(--t1); font-weight:500; font-size:11px; }
-  .pill .dot { width:6px; height:6px; border-radius:50%; }
+  .pill { display:flex; align-items:center; gap:8px; background:var(--panel); padding:4px 12px 4px 4px; color:var(--t2); clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--edge); }
+  .pill b { width:24px; height:24px; display:grid; place-items:center; background:var(--amber-off); color:var(--amber); font-weight:600; font-size:13px; clip-path:var(--notch); }
+  .pill .dot { width:6px; height:6px; }
   .pill.off { opacity:.45; }
   .pill strong { color:var(--t1); font-weight:500; }
 
-  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--s2); border:1px solid var(--hair); padding:10px 16px; border-radius:8px; display:none; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#000; color:var(--amber); padding:10px 16px; clip-path:var(--notch); box-shadow:inset 0 0 0 2px var(--amber-dim); display:none; }
   @media (max-width:820px) {
     #game { padding:16px; }
     .under { grid-template-columns:1fr 1fr; }
@@ -92,18 +108,21 @@
     .clock { padding:2px 8px; }
     .hp { gap:2px; }
     .hp i { width:5px; height:5px; }
-    .top .room { margin-left:auto; }
   }
   @media (max-width:520px) {
     .under { grid-template-columns:1fr; }
-    .top { gap:8px; }
+    .top { flex-wrap:wrap; }
+    .top .logo { flex-basis:100%; font-size:20px; }
+    .top .room { margin-left:0; margin-right:auto; }
+    .top .room b { font-size:16px; }
+    .marquee h1 { font-size:36px; }
   }
 </style>
 </head>
 <body>
   <section id="lobby">
-    <div class="board">
-      <h1 class="led">BOT FIGHTERS MAX</h1>
+    <div class="marquee"><div class="face">
+      <h1 class="led">BOT FIGHTERS MAX<small>Robot fights · play money</small></h1>
       <p>Bet on robot fights with friends. Everyone starts with $10</p>
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="nickname">
@@ -113,14 +132,15 @@
         <button id="create" class="btn">Create room</button>
         <button id="join" class="btn primary">Join</button>
       </div>
-    </div>
+    </div></div>
   </section>
 
   <main id="game">
     <div class="top">
-      <span class="logo">Bot Fighters Max</span>
-      <span class="room">Room <b id="roomCode"></b></span>
+      <span class="logo led">BOT FIGHTERS MAX</span>
+      <span class="room">Room <b class="led" id="roomCode"></b></span>
       <button id="copy" class="link">Invite</button>
+      <button id="leave" class="link">Leave</button>
     </div>
 
     <div class="board">

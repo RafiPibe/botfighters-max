@@ -101,3 +101,18 @@ test('auto-start: countdown once everyone online decided, cancelled by a newcome
   assert.equal(room.phase, 'fighting');
   assert.equal(room.players[B].cents, 1000, 'watching costs nothing');
 });
+
+test('leave drops a pre-fight bet and ids are never reused', () => {
+  const A = 'a'.repeat(16), B = 'b'.repeat(16), C = 'c'.repeat(16);
+  const room = game.newRoom('LEAV');
+  game.join(room, A, 'A', 0);
+  game.join(room, B, 'B', 0);
+  game.bet(room, B, 1, 300);
+  assert.equal(game.leave(room, B), true);
+  assert.deepEqual(room.bets, []);
+  game.join(room, C, 'C', 0);
+  assert.equal(room.players[C].id, 3);
+  assert.equal(game.leave(room, A), true);
+  assert.equal(room.host, C);
+  assert.equal(game.leave(room, C), false);
+});

@@ -10,13 +10,29 @@ const COUNTDOWN_MS = 5000; // auto-start delay once everyone online has decided 
 const seed = () => randomInt(2 ** 31);
 
 export function newRoom(code) {
-  return { code, players: {}, host: null, phase: 'betting', botSeed: seed(), fightSeed: null, result: null, startedAt: 0, bets: [], picks: [], watchers: [], countdownAt: null, last: null };
+  return { code, players: {}, nextId: 1, host: null, phase: 'betting', botSeed: seed(), fightSeed: null, result: null, startedAt: 0, bets: [], picks: [], watchers: [], countdownAt: null, last: null };
 }
 
 export function join(room, token, name, now) {
-  const p = room.players[token] ||= { id: Object.keys(room.players).length + 1, name, cents: START_CENTS, seen: now };
+  // ids are never reused, so a leaver's bet can't be credited to a newcomer
+  const p = room.players[token] ||= { id: room.nextId++, name, cents: START_CENTS, seen: now };
   p.name = name;
   touch(room, token, now);
+}
+
+// Removes the player. Returns false when nobody is left, so the room can be deleted.
+export function leave(room, token) {
+  const { id } = room.players[token];
+  delete room.players[token];
+  if (room.phase === 'betting') { // before the fight their stake simply leaves with them
+    room.bets = room.bets.filter(x => x.id !== id);
+    room.picks = room.picks.filter(x => x.id !== id);
+    room.watchers = room.watchers.filter(x => x !== id);
+  }
+  const rest = Object.entries(room.players);
+  if (!rest.length) return false;
+  if (room.host === token) room.host = rest.sort((a, b) => b[1].seen - a[1].seen)[0][0];
+  return true;
 }
 
 // Marks the player seen and hands host to them if the host went offline. Returns true if the room changed.

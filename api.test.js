@@ -8,7 +8,9 @@ globalThis.fetch = async (url, { body }) => {
   const a = JSON.parse(body);
   await new Promise(r => setTimeout(r, Math.random() * 5)); // shuffle concurrent requests
   let out = null;
-  if (url.endsWith('/load_room')) {
+  if (url.endsWith('/delete_room')) {
+    out = rows.get(a.p_code)?.version === a.p_version && rows.delete(a.p_code);
+  } else if (url.endsWith('/load_room')) {
     const row = rows.get(a.p_code);
     out = row ? structuredClone(row) : null;
   } else {
@@ -43,4 +45,16 @@ test('rejects unknown rooms and strangers', async () => {
   const { state } = await call({ t: 'join', token: 'y'.repeat(16), name: 'Y' });
   assert.equal((await call({ t: 'bet', token: 'x'.repeat(16), code: state.code, side: 0, cents: 1 })).status, 403);
   assert.equal((await call({ t: 'view', token: 'short', code: state.code })).status, 400);
+});
+
+test('leaving passes host on, last one out deletes the room', async () => {
+  const A = 'l'.repeat(16), B = 'm'.repeat(16);
+  const { state } = await call({ t: 'join', token: A, name: 'A' });
+  await call({ t: 'join', token: B, name: 'B', code: state.code });
+  assert.equal((await call({ t: 'leave', token: A, code: state.code })).status, 200);
+  const room = rows.get(state.code).state;
+  assert.equal(room.host, B);
+  assert.equal(room.players[A], undefined);
+  await call({ t: 'leave', token: B, code: state.code });
+  assert.equal(rows.has(state.code), false);
 });
