@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Fighters Max</title>
+<style>
+  :root { --bg: #111214; --panel: #1b1d21; --line: #2c2f35; --text: #e9e6df; --dim: #8d8a83; --hazard: #f2c200; --red: #e5484d; --blue: #3e8ed0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .02em; }
+  h1 span { color: var(--hazard); }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--line); border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { filter: brightness(1.25); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--hazard); color: #111; font-weight: 700; }
+  input { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; width: 100%; }
+  label { display: block; color: var(--dim); font-size: 13px; margin: 10px 0 4px; }
+
+  #lobby { max-width: 360px; margin: 12vh auto; padding: 24px; background: var(--panel); border-radius: 10px; }
+  #lobby .row { display: flex; gap: 8px; margin-top: 16px; }
+  #lobby .row > * { flex: 1; }
+
+  #game { display: none; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: #1a1b1e; }
+  aside { display: flex; flex-direction: column; gap: 12px; }
+  .box { background: var(--panel); border-radius: 10px; padding: 14px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .code { font-family: ui-monospace, monospace; font-size: 20px; color: var(--hazard); letter-spacing: .15em; }
+  .money { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .bot { border-left: 4px solid; padding: 8px 10px; margin-top: 8px; background: var(--bg); border-radius: 6px; }
+  .bot b { display: block; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0; font-size: 12px; color: var(--dim); }
+  .stats strong { display: block; color: var(--text); font-size: 14px; }
+  .bot button { width: 100%; margin-top: 6px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  li:last-child { border: 0; }
+  li.off { opacity: .45; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--red); padding: 10px 16px; border-radius: 8px; display: none; }
+  @media (max-width: 820px) { #game { grid-template-columns: 1fr; padding: 16px; } }
+</style>
+</head>
+<body>
+  <section id="lobby">
+    <h1>BOT FIGHTERS <span>MAX</span></h1>
+    <p class="dim">Bet on robot fights with friends. Everyone starts with $10.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname">
+    <label for="code">Room code (leave empty to create one)</label>
+    <input id="code" maxlength="4" style="text-transform: uppercase">
+    <div class="row">
+      <button id="create">Create room</button>
+      <button id="join" class="primary">Join</button>
+    </div>
+  </section>
+
+  <main id="game">
+    <canvas id="arena" width="800" height="800" aria-label="Arena"></canvas>
+    <aside>
+      <div class="box top">
+        <div><div class="dim">Room</div><div class="code" id="roomCode"></div></div>
+        <button id="copy">Copy invite link</button>
+      </div>
+      <div class="box">
+        <div class="dim">Your balance</div>
+        <div class="money" id="balance"></div>
+        <label for="amount">Bet amount ($)</label>
+        <input id="amount" type="number" min="0.01" step="0.01" value="1.00">
+        <div id="bots"></div>
+        <p class="dim" id="status"></p>
+        <button id="fight" class="primary" style="width:100%">FIGHT!</button>
+      </div>
+      <div class="box"><div class="dim">Players</div><ul id="players"></ul></div>
+      <div class="box dim" id="last" hidden></div>
+    </aside>
+  </main>
+  <div id="toast" role="alert"></div>
+  <script type="module" src="client.js"></script>
+</body>
+</html>

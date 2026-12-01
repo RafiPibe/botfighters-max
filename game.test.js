@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeBots, runFight, settle, MAX_TICKS } from './public/sim.js';
+import * as game from './game.js';
+
+test('same seed gives the same bots and the same fight', () => {
+  assert.deepEqual(makeBots(42), makeBots(42));
+  assert.deepEqual(runFight(makeBots(42), 7), runFight(makeBots(42), 7));
+});
+
+test('fights end by the timer and archetypes stay balanced', () => {
+  const wins = {}, games = {};
+  for (let s = 1; s <= 2000; s++) {
+    const bots = makeBots(s * 7919), r = runFight(bots, s * 104729);
+    assert.ok(r.ticks <= MAX_TICKS);
+    if (bots[0].type === bots[1].type) continue;
+    bots.forEach((b, i) => {
+      games[b.type] = (games[b.type] || 0) + 1;
+      if (r.winner === i) wins[b.type] = (wins[b.type] || 0) + 1;
+    });
+  }
+  for (const t in games) {
+    const rate = wins[t] / games[t];
+    assert.ok(rate > 0.3 && rate < 0.7, `${t} wins ${(rate * 100).toFixed(1)}%`);
+  }
+});
+
+test('payouts never create or lose money', () => {
+  for (let s = 1; s <= 500; s++) {
+    const bets = Array.from({ length: 1 + (s % 7) }, (_, i) => ({ id: i, side: (s * (i + 3)) % 2, cents: 1 + ((s * 31 + i * 17) % 997) }));
+    const total = bets.reduce((a, x) => a + x.cents, 0);
+    for (const winner of [0, 1, -1]) {
+      const paid = Object.values(settle(bets, winner)).reduce((a, c) => a + c, 0);
+      assert.equal(paid, total);
+    }
+  }
+  // nobody backed the winner -> refunds
+  assert.deepEqual(settle([{ id: 1, side: 0, cents: 300 }], 1), { 1: 300 });
+});
+
+test('betting rules, second wind and settling after the replay', () => {
+  const A = 'a'.repeat(16), B = 'b'.repeat(16);
+  const room = game.newRoom('TEST');
+  game.join(room, A, 'Rich', 0);
+  game.join(room, B, 'Broke', 0);
+  const rich = room.players[A], broke = room.players[B];
+  broke.cents = 0;
+
+  assert.ok(game.bet(room, A, 0, 1001), 'over balance');
+  assert.ok(game.bet(room, A, 0, 1.5), 'fractional cents');
+  assert.ok(game.pick(room, A, 0), 'free pick needs $0');
+  assert.equal(game.bet(room, A, 0, 500), undefined);
+  assert.ok(game.bet(room, A, 1, 100), 'one bet per round');
+  assert.equal(game.pick(room, B, 1), undefined);
+  assert.ok(game.startFight(room, B, 0), 'only host starts');
+
+  assert.equal(game.startFight(room, A, 1000), undefined);
+  assert.ok(game.bet(room, B, 0, 1), 'bets close at fight');
+  assert.equal(game.view(room, B, 1000).fightSeed, room.fightSeed);
+  assert.equal('result' in game.view(room, B, 1000), false, 'result stays hidden');
+  const winner = room.result.winner;
+
+  assert.equal(game.tick(room, 1000 + game.fightMs(room)), false, 'not settled mid-replay');
+  assert.equal(game.tick(room, 1000 + game.fightMs(room) + 3000), true);
+  assert.equal(broke.cents, winner === 1 ? 100 : 0);
+  assert.equal(rich.cents, 1000); // sole bettor: wins the pool or is refunded
+  assert.equal(room.phase, 'betting');
+});
+
+test('host passes to someone else when the host goes offline', () => {
+  const room = game.newRoom('HOST');
+  game.join(room, 'a'.repeat(16), 'A', 0);
+  game.join(room, 'b'.repeat(16), 'B', 0);
+  assert.equal(room.host, 'a'.repeat(16));
+  game.touch(room, 'b'.repeat(16), 25000);
+  assert.equal(room.host, 'b'.repeat(16));
+});
