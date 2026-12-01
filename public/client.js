@@ -13,7 +13,7 @@ if (!token) {
 try { $('#name').value = localStorage.getItem('bfm-name') || ''; } catch {}
 $('#code').value = new URLSearchParams(location.search).get('room') || '';
 
-let state, bots, fight, acc = 0, sparks = [], shake = 0;
+let state, bots, fight, countdownEnd = null, acc = 0, sparks = [], shake = 0;
 
 async function send(msg) {
   try {
@@ -59,6 +59,7 @@ function onState(s) {
   }
   const newMatch = !state || s.botSeed !== state.botSeed;
   state = s;
+  countdownEnd = s.countdown == null ? null : performance.now() + s.countdown;
   if (newMatch) {
     bots = makeBots(s.botSeed);
     fight = createFight(bots, s.botSeed); // idle preview pose, never stepped
@@ -77,7 +78,7 @@ function onState(s) {
 
 function renderPanel() {
   const s = state, me = s.players.find(p => p.id === s.you), betting = s.phase === 'betting';
-  const isHost = s.you === s.host, staked = me.bet || me.pick;
+  const isHost = s.you === s.host, staked = me.bet || me.pick || me.watching;
   $('#roomCode').textContent = s.code;
   $('#balance').textContent = money(me.cents);
 
@@ -111,19 +112,23 @@ function renderPanel() {
 
   const host = s.players.find(p => p.id === s.host);
   let status = betting
-    ? (isHost ? 'You are the host. Press FIGHT when everyone has bet.' : `Waiting for ${host.name} to start the fight.`)
+    ? (s.countdown != null ? 'Everyone is in. The fight starts in a few seconds.'
+      : isHost ? 'The fight starts by itself once everyone has bet or chosen to watch. Press FIGHT to start now.'
+      : `Waiting for everyone to bet or watch (or for ${host.name} to start).`)
     : 'Fight in progress. Bets are locked.';
   if (me.bet) status = `Your bet: ${money(me.bet.cents)} on ${bots[me.bet.side].name}. ` + status;
+  if (me.watching) status = 'You are watching this round. ' + status;
   if (me.pick) status = `Second wind pick: ${bots[me.pick.side].name}. ` + status;
   else if (me.cents === 0 && !me.bet && betting) status = 'You are broke! Pick the winner for free to get $1. ' + status;
   $('#status').textContent = status;
   $('#fight').hidden = !(isHost && betting);
+  $('#watch').disabled = !betting || !!staked;
   $('#amount').disabled = !betting || !!staked || me.cents === 0;
 
   $('#players').replaceChildren(...[...s.players].sort((a, b) => b.cents - a.cents).map(p => {
     const li = document.createElement('li');
     li.className = p.online ? '' : 'off';
-    const tag = p.bet ? ` · ${money(p.bet.cents)} on ${bots[p.bet.side].name}` : p.pick ? ` · free pick` : '';
+    const tag = p.bet ? ` · ${money(p.bet.cents)} on ${bots[p.bet.side].name}` : p.pick ? ` · free pick` : p.watching ? ' · watching' : '';
     li.textContent = `${p.name}${p.id === s.host ? ' (host)' : ''}${tag}`;
     const amt = document.createElement('span');
     amt.textContent = money(p.cents);
@@ -142,6 +147,7 @@ function renderPanel() {
 }
 
 $('#fight').onclick = () => send({ t: 'fight' });
+$('#watch').onclick = () => send({ t: 'watch' });
 $('#copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => toast('Invite link copied'), () => toast(location.href));
 
 // ---------- rendering ----------
@@ -263,7 +269,7 @@ function drawHud() {
   ctx.fillText(state.phase === 'fighting' ? left : 60, ARENA / 2, 44);
 
   let banner = '';
-  if (state.phase === 'betting') banner = 'PLACE YOUR BETS';
+  if (state.phase === 'betting') banner = countdownEnd ? `FIGHT IN ${Math.max(1, Math.ceil((countdownEnd - performance.now()) / 1000))}` : 'PLACE YOUR BETS';
   else if (fight.over) banner = fight.winner < 0 ? 'DRAW' : `${fight.ko ? 'KO!' : 'TIME!'} ${fight.b[fight.winner].name} WINS`;
   if (banner) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)';

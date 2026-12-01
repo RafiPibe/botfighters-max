@@ -75,3 +75,29 @@ test('host passes to someone else when the host goes offline', () => {
   game.touch(room, 'b'.repeat(16), 25000);
   assert.equal(room.host, 'b'.repeat(16));
 });
+
+test('auto-start: countdown once everyone online decided, cancelled by a newcomer', () => {
+  const A = 'a'.repeat(16), B = 'b'.repeat(16), C = 'c'.repeat(16), D = 'd'.repeat(16);
+  const room = game.newRoom('AUTO');
+  game.join(room, A, 'A', 0);
+  game.join(room, B, 'B', 0);
+  game.join(room, D, 'Gone', -60000); // offline player doesn't block the countdown
+  room.players[D].seen = -60000;
+
+  assert.equal(game.bet(room, A, 0, 100), undefined);
+  assert.equal(game.tick(room, 0), false, 'B has not decided');
+  assert.equal(game.watch(room, B), undefined);
+  assert.ok(game.watch(room, B), 'decide once per round');
+  assert.equal(game.tick(room, 0), true);
+  assert.equal(game.view(room, A, 1000).countdown, 4000);
+
+  game.join(room, C, 'Late', 2000);
+  assert.equal(game.tick(room, 2000), true);
+  assert.equal(room.countdownAt, null, 'newcomer cancels');
+  game.watch(room, C);
+  game.tick(room, 2000);
+  assert.equal(game.tick(room, 6999), false);
+  assert.equal(game.tick(room, 7000), true);
+  assert.equal(room.phase, 'fighting');
+  assert.equal(room.players[B].cents, 1000, 'watching costs nothing');
+});

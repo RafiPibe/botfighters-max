@@ -5,11 +5,12 @@ import { makeBots, runFight, settle, TPS } from './public/sim.js';
 export const START_CENTS = 1000;
 export const SECOND_WIND_CENTS = 100;
 const ONLINE_MS = 20000; // no poll for this long = offline
-const RESULT_DELAY_MS = 3000; // settle a bit after the replay ends so everyone sees the KO first
+const RESULT_DELAY_MS = 3000;
+const COUNTDOWN_MS = 5000; // auto-start delay once everyone online has decided // settle a bit after the replay ends so everyone sees the KO first
 const seed = () => randomInt(2 ** 31);
 
 export function newRoom(code) {
-  return { code, players: {}, host: null, phase: 'betting', botSeed: seed(), fightSeed: null, result: null, startedAt: 0, bets: [], picks: [], last: null };
+  return { code, players: {}, host: null, phase: 'betting', botSeed: seed(), fightSeed: null, result: null, startedAt: 0, bets: [], picks: [], watchers: [], countdownAt: null, last: null };
 }
 
 export function join(room, token, name, now) {
@@ -28,14 +29,27 @@ export function touch(room, token, now) {
   return changed;
 }
 
-// Settles a finished fight. Returns true if the room changed.
+// Time-driven changes: settle a finished fight, or run the auto-start countdown. Returns true if the room changed.
 export function tick(room, now) {
-  if (room.phase !== 'fighting' || now < room.startedAt + fightMs(room) + RESULT_DELAY_MS) return false;
-  finish(room);
+  if (room.phase === 'fighting') {
+    if (now < room.startedAt + fightMs(room) + RESULT_DELAY_MS) return false;
+    finish(room);
+    return true;
+  }
+  const online = Object.values(room.players).filter(p => now - p.seen < ONLINE_MS);
+  const ready = online.length > 0 && online.every(p => hasStake(room, p.id));
+  if (!ready) {
+    if (room.countdownAt == null) return false;
+    room.countdownAt = null; // someone new joined mid-countdown
+    return true;
+  }
+  if (room.countdownAt == null) { room.countdownAt = now + COUNTDOWN_MS; return true; }
+  if (now < room.countdownAt) return false;
+  begin(room, now);
   return true;
 }
 
-const hasStake = (room, id) => room.bets.some(x => x.id === id) || room.picks.some(x => x.id === id);
+const hasStake = (room, id) => room.bets.some(x => x.id === id) || room.picks.some(x => x.id === id) || room.watchers.includes(id);
 
 export function bet(room, token, side, cents) {
   const p = room.players[token];
@@ -57,9 +71,22 @@ export function pick(room, token, side) {
   room.picks.push({ id: p.id, side });
 }
 
+// Sit this round out; counts as decided for the auto-start.
+export function watch(room, token) {
+  const p = room.players[token];
+  if (room.phase !== 'betting') return 'Bets are closed';
+  if (hasStake(room, p.id)) return 'You already decided this round';
+  room.watchers.push(p.id);
+}
+
 export function startFight(room, token, now) {
   if (token !== room.host) return 'Only the host can start the fight';
   if (room.phase !== 'betting') return 'Fight already running';
+  begin(room, now);
+}
+
+function begin(room, now) {
+  room.countdownAt = null;
   room.fightSeed = seed();
   room.result = runFight(makeBots(room.botSeed), room.fightSeed);
   room.phase = 'fighting';
@@ -74,7 +101,7 @@ export function finish(room) {
   for (const x of room.picks) if (x.side === winner) credit[x.id] = SECOND_WIND_CENTS;
   for (const p of Object.values(room.players)) p.cents += credit[p.id] || 0;
   room.last = { botSeed: room.botSeed, winner, ko, credit };
-  Object.assign(room, { phase: 'betting', botSeed: seed(), fightSeed: null, result: null, bets: [], picks: [] });
+  Object.assign(room, { phase: 'betting', botSeed: seed(), fightSeed: null, result: null, bets: [], picks: [], watchers: [], countdownAt: null });
 }
 
 // What a player may see: no tokens, and no fight result until it has played out.
@@ -87,6 +114,7 @@ export function view(room, token, now) {
     botSeed: room.botSeed,
     fightSeed: fighting ? room.fightSeed : null,
     elapsed: fighting ? now - room.startedAt : 0,
+    countdown: room.countdownAt == null ? null : room.countdownAt - now,
     you: room.players[token].id,
     host: room.players[room.host].id,
     pools: [pool(0), pool(1)],
@@ -94,6 +122,7 @@ export function view(room, token, now) {
       id: p.id, name: p.name, cents: p.cents, online: now - p.seen < ONLINE_MS,
       bet: room.bets.find(x => x.id === p.id) || null,
       pick: room.picks.find(x => x.id === p.id) || null,
+      watching: room.watchers.includes(p.id),
     })),
     last: room.last,
   };
