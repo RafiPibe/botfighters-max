@@ -1,4 +1,5 @@
 import { makeBots, createFight, step, TYPES, EDGE, TPS, MAX_TICKS, ARENA_W, ARENA_H, RADIUS } from './sim.js';
+import { sfx, isMuted, setMuted } from './sound.js';
 
 const $ = s => document.querySelector(s);
 const money = c => '$' + (c / 100).toFixed(2);
@@ -61,7 +62,10 @@ function onState(s) {
     history.replaceState(null, '', '?room=' + s.code);
   }
   const newMatch = !state || s.botSeed !== state.botSeed;
+  const prevPick = state && (me().bet || me().pick);
   state = s;
+  // round just settled: jingle if your pick won, sad slide if it lost (draws refund, so stay quiet)
+  if (newMatch && prevPick && s.last && s.last.winner >= 0) (s.last.winner === prevPick.side ? sfx.win : sfx.lose)();
   countdownEnd = s.countdown == null ? null : performance.now() + s.countdown;
   if (newMatch) {
     bots = makeBots(s.botSeed);
@@ -77,6 +81,7 @@ function onState(s) {
     const skip = Math.min(MAX_TICKS, Math.floor(s.elapsed / 1000 * TPS));
     while (fight.tick < skip && !fight.over) step(fight);
     acc = 0;
+    if (skip < TPS) sfx.start(); // not for late joiners landing mid-fight
   }
   render();
 }
@@ -115,7 +120,7 @@ function render() {
     list.append(...backers.map(x => pill(x, x.id === s.you ? 'You' : x.name, x.bet ? money(x.bet.cents) : 'free pick')));
     if (!backers.length) list.textContent = 'No backers yet';
     tile.append(list);
-    tile.onclick = () => { side = i; render(); };
+    tile.onclick = () => { side = i; sfx.click(); render(); };
   });
 
   $('#balance').textContent = money(p.cents);
@@ -127,7 +132,7 @@ function render() {
     b.textContent = v === 'all' ? 'All' : money(v).replace('.00', '');
     b.setAttribute('aria-pressed', String(v === stake));
     b.disabled = !betting || !!staked || (v !== 'all' && v > p.cents);
-    b.onclick = () => { stake = v; render(); };
+    b.onclick = () => { stake = v; sfx.click(); render(); };
     return b;
   }));
 
@@ -139,7 +144,7 @@ function render() {
     : p.bet ? 'Bet placed'
     : broke ? `Free pick: ${bots[side].name}`
     : `Bet ${money(stakeCents())} on ${bots[side].name}`;
-  bet.onclick = () => broke ? send({ t: 'pick', side }) : send({ t: 'bet', side, cents: stakeCents() });
+  bet.onclick = () => { sfx.coin(); broke ? send({ t: 'pick', side }) : send({ t: 'bet', side, cents: stakeCents() }); };
   $('#watch').disabled = !betting || !!staked;
   $('#fight').hidden = !(s.you === s.host && betting);
 
@@ -173,6 +178,9 @@ function pill(x, name, note, dot) {
 }
 
 $('#fight').onclick = () => send({ t: 'fight' });
+const muteLabel = () => { $('#mute').textContent = isMuted() ? 'Sound off' : 'Sound on'; $('#mute').setAttribute('aria-pressed', String(!isMuted())); };
+muteLabel();
+$('#mute').onclick = () => { setMuted(!isMuted()); muteLabel(); sfx.click(); };
 $('#leave').onclick = async () => {
   if (!confirm('Leave this room? Your balance here will be lost.')) return;
   clearInterval(poller);
@@ -221,12 +229,17 @@ function updateBoard() {
   const key = [secs, lit, call].join('|');
   if (key === lastBoard) return; // only touch the DOM when something changed
   lastBoard = key;
+  if (call !== $('#call').textContent) {
+    if (call.startsWith('FIGHT IN')) sfx.tick();
+    else if (fighting && fight.over) (fight.ko ? sfx.ko : sfx.buzzer)();
+  }
   $('#clock').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   lit.forEach((n, i) => [...$('#hp' + i).children].forEach((d, k) => d.classList.toggle('off', i ? k < HP_DOTS - n : k >= n)));
   $('#call').textContent = call;
 }
 
 function burst(e) {
+  sfx.hit(e.dmg, e.crit);
   const n = 8 + Math.round(e.dmg) + (e.crit ? 30 : 0);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * (e.crit ? 14 : 8);
